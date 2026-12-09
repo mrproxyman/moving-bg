@@ -59,17 +59,20 @@
   <main class="content">
     <div>
       <h1>Move your mouse</h1>
-      <p>The grid points scatter, then settle back into place.</p>
+      <p>Move to scatter the grid, or click to send out a shockwave.</p>
     </div>
   </main>
 
   <script>
     const canvas = document.querySelector("#grid");
     const context = canvas.getContext("2d");
-    const spacing = 32;
+    const spacing = 24;
     const radius = 125;
     const pushStrength = 48;
+    const waveSpeed = 620;
+    const waveWidth = 30;
     const points = [];
+    const waves = [];
     const pointer = { x: -1000, y: -1000, active: false };
     let width = 0;
     let height = 0;
@@ -91,8 +94,14 @@
       }
     }
 
-    function animate() {
+    function animate(now) {
       context.clearRect(0, 0, width, height);
+      const activeWaves = waves.filter((wave) => {
+        const age = (now - wave.startedAt) / 1000;
+        return age < wave.maxDistance / waveSpeed;
+      });
+      waves.length = 0;
+      waves.push(...activeWaves);
 
       for (const point of points) {
         let targetX = 0;
@@ -105,19 +114,33 @@
 
           if (distance < radius && distance > 0) {
             const strength = (1 - distance / radius) * pushStrength;
-            targetX = (dx / distance) * strength;
-            targetY = (dy / distance) * strength;
+            targetX += (dx / distance) * strength;
+            targetY += (dy / distance) * strength;
           }
         }
 
-        // Ease toward the mouse-driven position, or back to the original grid.
+        for (const wave of waves) {
+          const dx = point.x - wave.x;
+          const dy = point.y - wave.y;
+          const distance = Math.hypot(dx, dy);
+          if (distance === 0) continue;
+
+          const age = (now - wave.startedAt) / 1000;
+          const front = age * waveSpeed;
+          const ring = Math.exp(-Math.pow((distance - front) / waveWidth, 2));
+          const strength = wave.strength * ring * Math.exp(-age * 1.1);
+          targetX += (dx / distance) * strength;
+          targetY += (dy / distance) * strength;
+        }
+
+        // Ease toward the mouse or passing shockwave, then settle back into the grid.
         point.offsetX += (targetX - point.offsetX) * 0.12;
         point.offsetY += (targetY - point.offsetY) * 0.12;
 
         const x = point.x + point.offsetX;
         const y = point.y + point.offsetY;
         const amount = Math.hypot(point.offsetX, point.offsetY);
-        const dotRadius = 1.3 + Math.min(amount / 24, 1.2);
+        const dotRadius = 1.2 + Math.min(amount / 24, 1.2);
         const alpha = 0.35 + Math.min(amount / 45, 0.55);
 
         context.beginPath();
@@ -135,6 +158,16 @@
       pointer.y = event.clientY;
       pointer.active = true;
     });
+    window.addEventListener("pointerdown", (event) => {
+      const maxDistance = Math.hypot(width, height);
+      waves.push({
+        x: event.clientX,
+        y: event.clientY,
+        startedAt: performance.now(),
+        strength: 70,
+        maxDistance
+      });
+    });
     window.addEventListener("pointerleave", () => {
       pointer.active = false;
     });
@@ -143,7 +176,7 @@
     });
 
     resize();
-    animate();
+    animate(performance.now());
   </script>
 </body>
 </html>
