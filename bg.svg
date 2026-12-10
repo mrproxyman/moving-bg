@@ -1,0 +1,185 @@
+<svg xmlns="http://w3.org" width="100%" height="100%" style="display: block; width: 100vw; height: 100vh;">
+  <foreignObject x="0" y="0" width="100%" height="100%">
+    <div xmlns="http://www.w3.org/1999/xhtml" class="grid-container">
+      <style>
+        .grid-container {
+          position: relative;
+          box-sizing: border-box;
+          width: 100%;
+          height: 100%;
+          margin: 0;
+          overflow: hidden;
+          background: #0b1020;
+          color: #e6f4ff;
+          font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+        .grid-container * {
+          box-sizing: border-box;
+        }
+        .grid-container canvas {
+          position: absolute;
+          inset: 0;
+          display: block;
+          width: 100%;
+          height: 100%;
+        }
+        .grid-container .content {
+          position: relative;
+          z-index: 1;
+          display: grid;
+          min-height: 100%;
+          place-content: center;
+          padding: 2rem;
+          text-align: center;
+          pointer-events: none;
+          background: radial-gradient(ellipse at center, rgb(11 16 32 / 12%), rgb(11 16 32 / 45%));
+        }
+        .grid-container h1 {
+          margin: 0;
+          font-size: clamp(2rem, 7vw, 5rem);
+          letter-spacing: -0.06em;
+        }
+        .grid-container p {
+          margin: 0.75rem 0 0;
+          color: #a7b6d3;
+          font-size: clamp(0.95rem, 2vw, 1.15rem);
+        }
+      </style>
+
+      <canvas id="grid" aria-hidden="true"></canvas>
+      <main class="content"></main>
+
+      <script><![CDATA[
+        (function() {
+          const container = document.querySelector(".grid-container");
+          const canvas = document.querySelector("#grid");
+          const context = canvas.getContext("2d");
+
+          const spacing = 12;
+          const radius = 125;
+          const pushStrength = 20;
+          const waveSpeed = 620;
+          const waveWidth = 30;
+
+          const points = [];
+          const waves = [];
+          const pointer = { x: -1000, y: -1000, active: false };
+
+          let width = 0;
+          let height = 0;
+          let pixelRatio = 1;
+
+          function resize() {
+            const rect = container.getBoundingClientRect();
+            pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+            width = rect.width || window.innerWidth;
+            height = rect.height || window.innerHeight;
+
+            canvas.width = Math.round(width * pixelRatio);
+            canvas.height = Math.round(height * pixelRatio);
+            context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+            points.length = 0;
+            for (let y = spacing / 2; y < height; y += spacing) {
+              for (let x = spacing / 2; x < width; x += spacing) {
+                points.push({ x, y, offsetX: 0, offsetY: 0 });
+              }
+            }
+          }
+
+          function animate(now) {
+            context.clearRect(0, 0, width, height);
+
+            const activeWaves = waves.filter((wave) => {
+              const age = (now - wave.startedAt) / 1000;
+              return age < wave.maxDistance / waveSpeed;
+            });
+            waves.length = 0;
+            waves.push(...activeWaves);
+
+            for (const point of points) {
+              let targetX = 0;
+              let targetY = 0;
+
+              if (pointer.active) {
+                const dx = point.x - pointer.x;
+                const dy = point.y - pointer.y;
+                const distance = Math.hypot(dx, dy);
+
+                if (distance < radius && distance > 0) {
+                  const strength = (1 - distance / radius) * pushStrength;
+                  targetX += (dx / distance) * strength;
+                  targetY += (dy / distance) * strength;
+                }
+              }
+
+              for (const wave of waves) {
+                const dx = point.x - wave.x;
+                const dy = point.y - wave.y;
+                const distance = Math.hypot(dx, dy);
+
+                if (distance === 0) continue;
+
+                const age = (now - wave.startedAt) / 1000;
+                const front = age * waveSpeed;
+                const ring = Math.exp(-Math.pow((distance - front) / waveWidth, 2));
+                const strength = wave.strength * ring * Math.exp(-age * 1.1);
+
+                targetX += (dx / distance) * strength;
+                targetY += (dy / distance) * strength;
+              }
+
+              point.offsetX += (targetX - point.offsetX) * 0.12;
+              point.offsetY += (targetY - point.offsetY) * 0.12;
+
+              const x = point.x + point.offsetX;
+              const y = point.y + point.offsetY;
+              const amount = Math.hypot(point.offsetX, point.offsetY);
+              const dotRadius = 1.2 + Math.min(amount / 24, 1.2);
+              const alpha = 0.35 + Math.min(amount / 45, 0.55);
+
+              context.beginPath();
+              context.arc(x, y, dotRadius, 0, Math.PI * 2);
+              context.fillStyle = `rgba(100, 190, 255, ${alpha})`;
+              context.fill();
+            }
+
+            requestAnimationFrame(animate);
+          }
+
+          window.addEventListener("resize", resize);
+
+          container.addEventListener("pointermove", (event) => {
+            const rect = container.getBoundingClientRect();
+            pointer.x = event.clientX - rect.left;
+            pointer.y = event.clientY - rect.top;
+            pointer.active = true;
+          });
+
+          container.addEventListener("pointerdown", (event) => {
+            const rect = container.getBoundingClientRect();
+            const maxDistance = Math.hypot(width, height);
+            waves.push({
+              x: event.clientX - rect.left,
+              y: event.clientY - rect.top,
+              startedAt: performance.now(),
+              strength: 70,
+              maxDistance
+            });
+          });
+
+          container.addEventListener("pointerleave", () => {
+            pointer.active = false;
+          });
+
+          window.addEventListener("blur", () => {
+            pointer.active = false;
+          });
+
+          resize();
+          animate(performance.now());
+        })();
+      ]]></script>
+    </div>
+  </foreignObject>
+</svg>
